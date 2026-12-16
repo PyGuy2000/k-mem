@@ -10,7 +10,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "k-mem"
-version = "0.1.8"
+version = "0.1.9"
 description = "Memory and governance for Claude Code sessions, packaged as a plugin."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -29,6 +29,12 @@ kmem = "kmem.cli:main"
 [tool.setuptools.packages.find]
 where = ["plugins/k-mem/lib"]
 include = ["kmem*"]
+
+# The templates `kmem init` and `kmem notes adr` render. They are data, not
+# modules, so `packages.find` alone leaves them out of the wheel, and an
+# installed `kmem init` then has nothing to read.
+[tool.setuptools.package-data]
+kmem = ["templates/*", "templates/project_notes/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
