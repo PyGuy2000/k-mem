@@ -1,8 +1,11 @@
 """``kmem init`` in a repo: the project-notes scaffold, the map, the CLAUDE.md block.
 
 Writes only what is missing. Never overwrites a file that exists. Templates
-live under ``plugins/k-mem/templates/`` and take two variables:
-``{{PROJECT}}`` and ``{{DATE}}``.
+live inside the package, under ``kmem/templates/``, and take two variables:
+``{{PROJECT}}`` and ``{{DATE}}``. They sit next to this file so that the
+plugin's launchers (which run the source tree) and a ``pip install`` (which
+runs site-packages) find them by the same relative path; ``pyproject.toml``
+ships them as package data.
 
 Also ``kmem install-git-hooks``: a self-contained pre-commit hook that runs
 the intent guard over the staged diff.
@@ -18,7 +21,7 @@ from pathlib import Path
 from . import intent_guard
 from .layout import COMMANDS_REL, DECISIONS_DIR, MAP_REL, NOTES_DIR
 
-TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 CLAUDE_MARKER = "<!-- k-mem:start -->"
 CLAUDE_END = "<!-- k-mem:end -->"
 NOTES_FILES = ("STATE.md", "plans.md", "decisions.md", "key_facts.md", "bugs.md", "issues.md", "goals.md")

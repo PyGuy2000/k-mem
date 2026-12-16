@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.9 (2026-12-16)
+
+**`kmem init` works from a `pip install`.** An installed `kmem` could not find its templates, so `kmem init` and `kmem notes adr` failed on every install except the plugin's own source tree. `scaffold.py` looked for them two folders above the module. In the source tree that is `plugins/k-mem/`, which held `templates/`. In site-packages it is `lib/pythonX.Y/`, which holds nothing. And the wheel carried no templates anyway, because `packages.find` packs modules only.
+
+The templates now live inside the package at `kmem/templates/`, next to `scaffold.py`, and `pyproject.toml` ships them as package data. The plugin's launchers and a pip install find them by the same path. `kmem doctor` reported the fault all along as `templates ... (MISSING)`.
+
+Two new tests in `tests/test_packaging.py` build the wheel, check that it carries every template, install it into a fresh virtualenv and run `kmem doctor` and `kmem init` from there. Both fail on 0.1.8 for the reason above.
+
 ## 0.1.8 (2026-11-05)
 
 **A note can name a ticket and go to the session that owns it.** A repo address still left the user choosing a worktree. `kmem handoff send --ticket ID` records the ticket, and the inbox and `list` show it. A second note for the same ticket and target joins the first while it is pending, so 2 sessions reporting one thing produce 1 note.

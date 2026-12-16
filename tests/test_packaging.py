@@ -9,6 +9,7 @@ failure in this suite.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -69,3 +70,51 @@ def test_wheel_version_matches_the_package(wheel: Path) -> None:
     from kmem import __version__
 
     assert f"k_mem-{__version__}-" in wheel.name, (wheel.name, __version__)
+
+
+TEMPLATES = ROOT / "plugins" / "k-mem" / "lib" / "kmem" / "templates"
+
+
+def test_wheel_carries_every_template(wheel: Path) -> None:
+    # The templates are data, not modules: `packages.find` leaves them out
+    # unless pyproject declares them, and 0.1.8 shipped a wheel with none.
+    names = set(zipfile.ZipFile(wheel).namelist())
+    expected = sorted("kmem/templates/" + p.relative_to(TEMPLATES).as_posix() for p in TEMPLATES.rglob("*") if p.is_file())
+    assert expected, "no templates in the source tree"
+    missing = [n for n in expected if n not in names]
+    assert not missing, missing
+
+
+def test_installed_wheel_runs_init(wheel: Path, tmp_path: Path) -> None:
+    # The path to the templates must resolve inside site-packages too, not
+    # only in the source tree the plugin's launchers run. 0.1.8 resolved it
+    # two folders up from the module, which in site-packages is lib/pythonX.Y/.
+    venv = tmp_path / "venv"
+    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True, timeout=300)
+    bindir = venv / ("Scripts" if sys.platform == "win32" else "bin")
+    proc = subprocess.run(
+        [str(bindir / "python"), "-m", "pip", "install", "--no-deps", "-q", str(wheel)],
+        capture_output=True, text=True, timeout=600,
+    )
+    assert proc.returncode == 0, proc.stderr.strip()[-600:]
+
+    root = tmp_path / "fresh_app"
+    root.mkdir()
+    (root / "README.md").write_text("# fresh\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-C", str(root)]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "init"]):
+        subprocess.run(git + args, check=True, capture_output=True, timeout=30)
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KMEM_", "PYTHON")) and k != "CLAUDE_PLUGIN_DATA"}
+    env["KMEM_DATA_DIR"] = str(tmp_path / "kmem-data")
+    env["DEVFLOW_STATE_PATH"] = str(tmp_path / "no-devflow.json")
+
+    doctor = subprocess.run([str(bindir / "kmem"), "doctor"], cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
+    templates_row = next(line for line in doctor.stdout.splitlines() if "templates" in line)
+    assert "site-packages" in templates_row and "(ok)" in templates_row, templates_row
+
+    proc = subprocess.run([str(bindir / "kmem"), "init"], cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, (proc.stdout + proc.stderr).strip()[-600:]
+    assert (root / "docs/project_notes/STATE.md").is_file()
+    assert (root / ".claude/adr_map.json").is_file()
+    assert "fresh_app" in (root / "CLAUDE.md").read_text(encoding="utf-8")
